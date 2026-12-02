@@ -117,9 +117,12 @@ export default function AttendancePage() {
         submitDailyAttendanceAction(date, [updatedRecord]).then((res) => {
             if (res.success && syncAttendance && res.data) {
                 syncAttendance(res.data, date);
+            } else if (!res.success) {
+                setSaveMessage({ type: 'error', text: `Failed to save attendance: ${res.error || 'Unknown error'}` });
             }
         }).catch(err => {
             console.warn('[Attendance Modal] Auto-save error:', err);
+            setSaveMessage({ type: 'error', text: 'Failed to save attendance. Please try again.' });
         });
     };
 
@@ -163,9 +166,6 @@ export default function AttendancePage() {
         if (success) {
             if (syncAttendance) {
                 syncAttendance(data || records.map(r => ({ ...r, date })), date);
-            }
-            if (refreshData) {
-                refreshData();
             }
             setSaveMessage({ type: 'success', text: 'Attendance saved successfully!' });
             setTimeout(() => setSaveMessage(null), 4000);

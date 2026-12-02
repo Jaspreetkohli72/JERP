@@ -1,7 +1,7 @@
 'use server';
 
 import { supabase } from '@/lib/supabase';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, unstable_noStore as noStore } from 'next/cache';
 import fs from 'fs';
 import path from 'path';
 import {
@@ -36,6 +36,7 @@ function loadBackupJson<T>(filename: string, fallback: T): T {
 }
 
 export async function getStaffStats() {
+    noStore();
     let staffList: any[] = [];
     let attendance: any[] = [];
     let allStaffAdvances: any[] = [];
@@ -281,6 +282,7 @@ export async function addStaff(payload: any) {
 }
 
 export async function getMonthlyAttendance(monthStr?: string) {
+    noStore();
     const date = monthStr ? new Date(`${monthStr}-01`) : new Date();
     const year = date.getFullYear();
     const month = date.getMonth();
@@ -381,6 +383,105 @@ export async function deleteStaffAction(id: string | number) {
     }
 }
 
+async function syncBatchPunchesForDateWeb(
+    dateStr: string,
+    items: Array<{ staff_id: number; punch_in?: string | null; punch_out?: string | null }>
+): Promise<void> {
+    if (!items || items.length === 0) return;
+
+    const sameInstant = (a?: string | null, b?: string | null) => {
+        if (!a || !b) return false;
+        const t1 = new Date(a).getTime();
+        const t2 = new Date(b).getTime();
+        return !isNaN(t1) && !isNaN(t2) && t1 === t2;
+    };
+
+    try {
+        const today = getTodayIST();
+        const staffIds = Array.from(new Set(items.map(i => Number(i.staff_id)).filter(n => !isNaN(n))));
+        if (staffIds.length === 0) return;
+
+        const { data: existingPunches, error: fetchErr } = await supabase
+            .from('staff_punches')
+            .select('id, staff_id, punch_type, punched_at')
+            .eq('date', dateStr)
+            .in('staff_id', staffIds)
+            .order('punched_at', { ascending: true });
+
+        if (fetchErr) {
+            console.warn('[Attendance Action] Batch punch fetch warning:', fetchErr.message);
+            return;
+        }
+
+        const punchesByKey = new Map<string, Array<{ id: any; punched_at: string }>>();
+        for (const p of (existingPunches || [])) {
+            const key = `${Number(p.staff_id)}_${p.punch_type}`;
+            const list = punchesByKey.get(key) || [];
+            list.push(p);
+            punchesByKey.set(key, list);
+        }
+
+        const idsToDelete: any[] = [];
+        const inserts: PunchRecord[] = [];
+        const updates: Array<{ id: any; punched_at: string }> = [];
+
+        for (const item of items) {
+            const staffId = Number(item.staff_id);
+            if (isNaN(staffId)) continue;
+
+            const existingIn = punchesByKey.get(`${staffId}_IN`) || [];
+            if (item.punch_in) {
+                if (existingIn.length > 0) {
+                    if (!sameInstant(existingIn[0].punched_at, item.punch_in)) {
+                        updates.push({ id: existingIn[0].id, punched_at: item.punch_in });
+                    }
+                } else {
+                    inserts.push({ staff_id: staffId, punch_type: 'IN', punched_at: item.punch_in, date: dateStr });
+                }
+            } else if (item.punch_in === null && existingIn.length > 0) {
+                existingIn.forEach(p => idsToDelete.push(p.id));
+            }
+
+            const existingOut = punchesByKey.get(`${staffId}_OUT`) || [];
+            if (item.punch_out) {
+                if (existingOut.length > 0) {
+                    const latestOut = existingOut[existingOut.length - 1];
+                    if (!sameInstant(latestOut.punched_at, item.punch_out)) {
+                        updates.push({ id: latestOut.id, punched_at: item.punch_out });
+                    }
+                } else {
+                    inserts.push({ staff_id: staffId, punch_type: 'OUT', punched_at: item.punch_out, date: dateStr });
+                }
+            } else if (item.punch_out === null && existingOut.length > 0) {
+                existingOut.forEach(p => idsToDelete.push(p.id));
+            }
+
+            if (dateStr === today) {
+                const isClockedIn = !!item.punch_in && !item.punch_out;
+                const sinceTime = isClockedIn ? formatTimeIST(item.punch_in!) : null;
+                updatePunchInCache(staffId, isClockedIn, sinceTime);
+            }
+        }
+
+        const ops: Promise<any>[] = [];
+        if (idsToDelete.length > 0) {
+            ops.push(Promise.resolve(supabase.from('staff_punches').delete().in('id', idsToDelete)));
+        }
+        if (inserts.length > 0) {
+            ops.push(Promise.resolve(supabase.from('staff_punches').insert(inserts)));
+        }
+        for (const u of updates) {
+            ops.push(Promise.resolve(supabase.from('staff_punches').update({ punched_at: u.punched_at }).eq('id', u.id)));
+        }
+
+        if (ops.length > 0) {
+            await Promise.all(ops);
+        }
+    } catch (e) {
+        console.warn('[Attendance Action] syncBatchPunchesForDateWeb warning:', e);
+    }
+}
+
 export async function submitDailyAttendanceAction(date: string, records: any[]) {
     try {
         const normalizeDbStatus = (status?: string | null) => {
@@ -410,29 +511,29 @@ export async function submitDailyAttendanceAction(date: string, records: any[]) 
             console.warn('[Attendance Action] Supabase upsert exception:', dbErr);
         }
 
-        // Also update local backup snapshot
-        try {
-            const filePath = path.join(process.cwd(), 'backups', 'latest', 'staff_attendance.json');
-            if (fs.existsSync(filePath)) {
-                const local = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-                upsertData.forEach(item => {
-                    const idx = local.findIndex((a: any) => Number(a.staff_id) === Number(item.staff_id) && a.date === date);
-                    if (idx >= 0) {
-                        local[idx] = { ...local[idx], ...item };
-                    } else {
-                        local.push({ id: `local-${Date.now()}-${item.staff_id}`, ...item, created_at: new Date().toISOString() });
-                    }
-                });
-                fs.writeFileSync(filePath, JSON.stringify(local, null, 2), 'utf-8');
+        // Also update local backup snapshot (local dev only)
+        if (!process.env.VERCEL) {
+            try {
+                const filePath = path.join(process.cwd(), 'backups', 'latest', 'staff_attendance.json');
+                if (fs.existsSync(filePath)) {
+                    const local = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+                    upsertData.forEach(item => {
+                        const idx = local.findIndex((a: any) => Number(a.staff_id) === Number(item.staff_id) && a.date === date);
+                        if (idx >= 0) {
+                            local[idx] = { ...local[idx], ...item };
+                        } else {
+                            local.push({ id: `local-${Date.now()}-${item.staff_id}`, ...item, created_at: new Date().toISOString() });
+                        }
+                    });
+                    fs.writeFileSync(filePath, JSON.stringify(local, null, 2), 'utf-8');
+                }
+            } catch (backupErr) {
+                console.warn('[Attendance Action] Backup write error:', backupErr);
             }
-        } catch (backupErr) {
-            console.warn('[Attendance Action] Backup write error:', backupErr);
         }
 
-        // Sync staff_punches table and in-memory kiosk cache for any edited punches
-        for (const item of upsertData) {
-            await syncStaffPunchesFromAttendance(item.staff_id, date, item.punch_in, item.punch_out);
-        }
+        // Batch-sync staff_punches table and in-memory kiosk status in 1-2 parallel queries
+        await syncBatchPunchesForDateWeb(date, upsertData);
         invalidateKioskCache();
         revalidatePath('/staff');
         revalidatePath('/staff/attendance');

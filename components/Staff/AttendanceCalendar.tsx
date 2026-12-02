@@ -22,7 +22,7 @@ function getYesterdayIST(): string {
 export default function AttendanceCalendar({ staffList, attendance, currentMonth }: any) {
     const router = useRouter();
     // @ts-ignore
-    const { syncAttendance, refreshData, settings } = useFinance() || {};
+    const { syncAttendance, settings } = useFinance() || {};
     const defaultWorkedFor = settings?.default_attendance_worked_for || 'Me';
 
     const [attendanceRecords, setAttendanceRecords] = useState<any[]>(attendance || []);
@@ -103,7 +103,6 @@ export default function AttendanceCalendar({ staffList, attendance, currentMonth
                         ? `Marked ${insertedCount} unfilled date${insertedCount === 1 ? '' : 's'} across ${affectedStaffCount} employee${affectedStaffCount === 1 ? '' : 's'} as Absent.`
                         : 'No unfilled past dates found to mark.'
                 });
-                if (refreshData) refreshData();
                 router.refresh();
                 setTimeout(() => setFeedback(null), 5000);
             } else {
@@ -136,7 +135,6 @@ export default function AttendanceCalendar({ staffList, attendance, currentMonth
                 syncAttendance([savedRecord], updatedRecord.date);
             }
             setEditTarget(null);
-            if (refreshData) refreshData();
             router.refresh();
         } else {
             setFeedback({ type: 'error', text: res.error || 'Failed to save attendance.' });

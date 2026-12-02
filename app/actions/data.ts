@@ -1,5 +1,6 @@
 'use server';
 import { supabase } from '@/lib/supabase';
+import { unstable_noStore as noStore } from 'next/cache';
 import fs from 'fs';
 import path from 'path';
 
@@ -40,6 +41,7 @@ function loadBackupJson<T>(filename: string, fallback: T): T {
 }
 
 export async function fetchAllDataAction() {
+    noStore();
     const results = await Promise.allSettled([
         supabase.from(TABLES.CATEGORIES).select('*'),
         supabase.from(TABLES.CONTACTS).select('*'),
