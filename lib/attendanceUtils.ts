@@ -70,3 +70,21 @@ export function calculateAttendanceDetailsFromHours(totalHours: number): {
     return { status: 'Overtime', otMult: '2' };
 }
 
+/**
+ * Returns sort priority: Available (0) > On Leave (1) > Terminated (2).
+ */
+export function getStaffStatusSortRank(staff: any): number {
+    if (staff?.status?.startsWith('Terminated')) return 2;
+    if (staff?.status?.startsWith('On Leave')) return 1;
+    return 0;
+}
+
+/**
+ * Sorts staff by status priority (Available > On Leave > Terminated), then alphabetically (A-Z).
+ */
+export function compareStaffByStatusAndName(a: any, b: any): number {
+    const rankDiff = getStaffStatusSortRank(a) - getStaffStatusSortRank(b);
+    if (rankDiff !== 0) return rankDiff;
+    return (a?.name || '').localeCompare(b?.name || '', undefined, { sensitivity: 'base' });
+}
+

@@ -20,7 +20,7 @@ import {
     syncStaffPunchesFromAttendance,
     PunchRecord
 } from '@/lib/kiosk';
-import { isStaffVisibleInMonthCalendar, isDateAfterTermination } from '@/lib/attendanceUtils';
+import { isStaffVisibleInMonthCalendar, isDateAfterTermination, compareStaffByStatusAndName } from '@/lib/attendanceUtils';
 
 function loadBackupJson<T>(filename: string, fallback: T): T {
     try {
@@ -222,15 +222,8 @@ export async function getStaffStats() {
             };
         });
 
-        // Sort active staff first (A-Z), followed by inactive staff (A-Z)
-        const isStaffActive = (s: any) => !s.status?.startsWith('Terminated') && !s.status?.startsWith('On Leave');
-        staffWithPay.sort((a, b) => {
-            const aActive = isStaffActive(a);
-            const bActive = isStaffActive(b);
-            if (aActive && !bActive) return -1;
-            if (!aActive && bActive) return 1;
-            return (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
-        });
+        // Sort Available > On Leave > Terminated, each alphabetically (A-Z)
+        staffWithPay.sort(compareStaffByStatusAndName);
 
         return {
             staffList,

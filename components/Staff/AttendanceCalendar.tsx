@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, ChevronLeft, ChevronRight, UserX, AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
 import { useFinance } from '@/context/FinanceContext';
 import { markUnfilledAbsentForMonthAction, submitDailyAttendanceAction } from '@/app/actions/staff';
-import { isStaffVisibleInMonthCalendar, isDateAfterTermination } from '@/lib/attendanceUtils';
+import { isStaffVisibleInMonthCalendar, isDateAfterTermination, compareStaffByStatusAndName } from '@/lib/attendanceUtils';
 import AttendanceModal, { AttendanceModalRecord } from '@/components/Staff/AttendanceModal';
 
 function getYesterdayIST(): string {
@@ -44,7 +44,7 @@ export default function AttendanceCalendar({ staffList, attendance, currentMonth
     const daysArray = useMemo(() => Array.from({ length: daysInMonth }, (_, i) => i + 1), [daysInMonth]);
 
     const visibleStaff = useMemo(
-        () => (staffList || []).filter((staff: any) => isStaffVisibleInMonthCalendar(staff, attendanceRecords)),
+        () => (staffList || []).filter((staff: any) => isStaffVisibleInMonthCalendar(staff, attendanceRecords)).sort(compareStaffByStatusAndName),
         [staffList, attendanceRecords]
     );
 

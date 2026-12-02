@@ -4,6 +4,7 @@ import Link from 'next/link';
 import CustomSelect from '@/components/CustomSelect';
 import { User, Calendar, Plus, Wallet, ArrowRight, Briefcase } from 'lucide-react';
 import { addStaff } from '@/app/actions/staff';
+import { compareStaffByStatusAndName } from '@/lib/attendanceUtils';
 import { useRouter } from 'next/navigation';
 import { useFinance } from '@/context/FinanceContext';
 
@@ -136,14 +137,7 @@ export default function StaffList({ staffList, staffWithPay, settings }: any) {
             <h3 className="text-xl font-semibold mt-4">Team Members</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {(() => {
-                    const isStaffActive = (s: any) => !s.status?.startsWith('Terminated') && !s.status?.startsWith('On Leave');
-                    const sorted = [...(staffWithPay || staffList || [])].sort((a: any, b: any) => {
-                        const aActive = isStaffActive(a);
-                        const bActive = isStaffActive(b);
-                        if (aActive && !bActive) return -1;
-                        if (!aActive && bActive) return 1;
-                        return (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
-                    });
+                    const sorted = [...(staffWithPay || staffList || [])].sort(compareStaffByStatusAndName);
                     return sorted.map((staff: any) => {
                     const earned = staff.financials?.salaryAccrued || 0;
                     const advances = staff.financials?.totalAdvances || 0;
