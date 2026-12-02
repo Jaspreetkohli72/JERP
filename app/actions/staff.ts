@@ -20,6 +20,7 @@ import {
     syncStaffPunchesFromAttendance,
     PunchRecord
 } from '@/lib/kiosk';
+import { isStaffVisibleInMonthCalendar, isDateAfterTermination } from '@/lib/attendanceUtils';
 
 function loadBackupJson<T>(filename: string, fallback: T): T {
     try {
@@ -315,7 +316,7 @@ export async function getMonthlyAttendance(monthStr?: string) {
     }
 
     return {
-        staffList: staffList.filter((s: any) => !s.status?.startsWith('Terminated') && !s.status?.startsWith('On Leave')),
+        staffList: staffList.filter((s: any) => isStaffVisibleInMonthCalendar(s, attendance)),
         attendance,
         queryMonth: `${year}-${String(month + 1).padStart(2, '0')}`
     };
@@ -452,6 +453,155 @@ export async function clearDailyAttendanceAction(date: string) {
         return { success: true };
     } catch (e: any) {
         return { success: false, error: e.message };
+    }
+}
+
+export async function markUnfilledAbsentForMonthAction(monthStr: string) {
+    try {
+        if (!monthStr || !/^\d{4}-\d{2}$/.test(monthStr)) {
+            return { success: false, error: 'Invalid month format. Expected YYYY-MM.' };
+        }
+
+        const [yearNum, monthNum] = monthStr.split('-').map(Number);
+        const startDate = `${monthStr}-01`;
+        const lastDayOfMonth = new Date(yearNum, monthNum, 0).getDate();
+        const monthEnd = `${monthStr}-${String(lastDayOfMonth).padStart(2, '0')}`;
+
+        // Strictly cap at yesterday (IST) so today and future days are never auto-marked Absent
+        const todayIST = getTodayIST();
+        const [ty, tm, td] = todayIST.split('-').map(Number);
+        const yesterdayIST = new Date(Date.UTC(ty, tm - 1, td - 1)).toISOString().split('T')[0];
+        const effectiveEndDate = monthEnd <= yesterdayIST ? monthEnd : yesterdayIST;
+
+        if (startDate > effectiveEndDate) {
+            return { success: true, insertedCount: 0, affectedStaffCount: 0, data: [] };
+        }
+
+        let staffList: any[] = [];
+        let existingAttendance: any[] = [];
+        let defaultWorkedFor = 'Me';
+
+        try {
+            const [staffRes, attendanceRes, settingsRes] = await Promise.all([
+                supabase.from('staff').select('id, status'),
+                supabase.from('staff_attendance')
+                    .select('staff_id, date, status, status_papa, worked_for')
+                    .gte('date', startDate)
+                    .lte('date', monthEnd),
+                supabase.from('settings').select('default_attendance_worked_for').limit(1)
+            ]);
+
+            if (staffRes.data && staffRes.data.length > 0) staffList = staffRes.data;
+            if (attendanceRes.data) existingAttendance = attendanceRes.data;
+            if (settingsRes.data && settingsRes.data.length > 0 && settingsRes.data[0].default_attendance_worked_for) {
+                defaultWorkedFor = settingsRes.data[0].default_attendance_worked_for;
+            }
+        } catch (e: any) {
+            console.warn('markUnfilledAbsentForMonthAction Supabase query warning:', e?.message || e);
+        }
+
+        if (staffList.length === 0) {
+            staffList = loadBackupJson('staff.json', []);
+        }
+        if (existingAttendance.length === 0) {
+            const localAtt = loadBackupJson<any[]>('staff_attendance.json', []);
+            existingAttendance = localAtt.filter((a: any) => a.date >= startDate && a.date <= monthEnd);
+        }
+
+        const visibleStaff = staffList.filter((s: any) => isStaffVisibleInMonthCalendar(s, existingAttendance));
+
+        const existingKeys = new Set(
+            existingAttendance.map((a: any) => `${Number(a.staff_id)}_${a.date}`)
+        );
+
+        const maxDay = Number(effectiveEndDate.split('-')[2]);
+        const missingRecords: any[] = [];
+        const affectedStaffIds = new Set<number>();
+
+        for (const staff of visibleStaff) {
+            const staffId = Number(staff.id);
+            if (isNaN(staffId)) continue;
+
+            for (let day = 1; day <= maxDay; day++) {
+                const dateStr = `${monthStr}-${String(day).padStart(2, '0')}`;
+                if (isDateAfterTermination(staff, dateStr)) continue;
+                const key = `${staffId}_${dateStr}`;
+                if (!existingKeys.has(key)) {
+                    missingRecords.push({
+                        staff_id: staffId,
+                        date: dateStr,
+                        status: 'Absent',
+                        worked_for: defaultWorkedFor,
+                        work_done: '',
+                        status_papa: 'Absent',
+                        punch_in: null,
+                        punch_out: null
+                    });
+                    affectedStaffIds.add(staffId);
+                }
+            }
+        }
+
+        if (missingRecords.length === 0) {
+            return { success: true, insertedCount: 0, affectedStaffCount: 0, data: [] };
+        }
+
+        let insertedRows: any[] = [];
+        const CHUNK_SIZE = 500;
+        for (let i = 0; i < missingRecords.length; i += CHUNK_SIZE) {
+            const chunk = missingRecords.slice(i, i + CHUNK_SIZE);
+            const { data, error } = await supabase
+                .from('staff_attendance')
+                .upsert(chunk, { onConflict: 'staff_id,date', ignoreDuplicates: true })
+                .select();
+
+            if (error) {
+                throw error;
+            }
+            if (data) {
+                insertedRows = insertedRows.concat(data);
+            }
+        }
+
+        // Sync local backup snapshot if present
+        try {
+            const filePath = path.join(process.cwd(), 'backups', 'latest', 'staff_attendance.json');
+            if (fs.existsSync(filePath)) {
+                const local = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+                const localKeys = new Set(local.map((a: any) => `${Number(a.staff_id)}_${a.date}`));
+                missingRecords.forEach(item => {
+                    const key = `${item.staff_id}_${item.date}`;
+                    if (!localKeys.has(key)) {
+                        local.push({
+                            id: `local-${Date.now()}-${item.staff_id}-${item.date}`,
+                            ...item,
+                            created_at: new Date().toISOString()
+                        });
+                        localKeys.add(key);
+                    }
+                });
+                fs.writeFileSync(filePath, JSON.stringify(local, null, 2), 'utf-8');
+            }
+        } catch (backupErr) {
+            console.warn('[Mark Unfilled Absent] Backup write warning:', backupErr);
+        }
+
+        invalidateKioskCache();
+        revalidatePath('/staff');
+        revalidatePath('/staff/calendar');
+        revalidatePath('/staff/attendance');
+        revalidatePath('/staff/[id]', 'page');
+
+        const finalData = insertedRows.length > 0 ? insertedRows : missingRecords;
+        return {
+            success: true,
+            insertedCount: missingRecords.length,
+            affectedStaffCount: affectedStaffIds.size,
+            data: finalData
+        };
+    } catch (e: any) {
+        console.error('Error in markUnfilledAbsentForMonthAction:', e);
+        return { success: false, error: e.message || 'Failed to mark unfilled dates as absent' };
     }
 }
 

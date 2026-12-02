@@ -1,19 +1,119 @@
 "use client";
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, UserX, AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
+import { useFinance } from '@/context/FinanceContext';
+import { markUnfilledAbsentForMonthAction } from '@/app/actions/staff';
+import { isStaffVisibleInMonthCalendar, isDateAfterTermination } from '@/lib/attendanceUtils';
+
+function getYesterdayIST(): string {
+    const todayIst = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(new Date());
+    const [y, m, d] = todayIst.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().split('T')[0];
+}
 
 export default function AttendanceCalendar({ staffList, attendance, currentMonth }: any) {
     const router = useRouter();
-    // currentMonth is "YYYY-MM"
-    const dateObj = new Date(`${currentMonth}-01`);
+    // @ts-ignore
+    const { syncAttendance, refreshData } = useFinance() || {};
 
-    const year = dateObj.getFullYear();
-    const month = dateObj.getMonth();
+    const [attendanceRecords, setAttendanceRecords] = useState<any[]>(attendance || []);
+    const [confirmOpen, setConfirmOpen] = useState(false);
+    const [isMarking, setIsMarking] = useState(false);
+    const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+    useEffect(() => {
+        setAttendanceRecords(attendance || []);
+    }, [attendance]);
+
+    // currentMonth is "YYYY-MM"
+    const [year, monthOneBased] = currentMonth.split('-').map(Number);
+    const month = monthOneBased - 1;
+    const dateObj = new Date(year, month, 1);
     const monthName = dateObj.toLocaleString('default', { month: 'long' });
     const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const daysArray = Array.from({ length: daysInMonth }, (_, i) => i + 1);
+    const daysArray = useMemo(() => Array.from({ length: daysInMonth }, (_, i) => i + 1), [daysInMonth]);
+
+    const visibleStaff = useMemo(
+        () => (staffList || []).filter((staff: any) => isStaffVisibleInMonthCalendar(staff, attendanceRecords)),
+        [staffList, attendanceRecords]
+    );
+
+    const attendanceLookup = useMemo(() => {
+        const map = new Map<string, any>();
+        for (const rec of attendanceRecords) {
+            map.set(`${String(rec.staff_id)}_${rec.date}`, rec);
+        }
+        return map;
+    }, [attendanceRecords]);
+
+    const unfilledSummary = useMemo(() => {
+        const yesterdayIST = getYesterdayIST();
+        let totalCells = 0;
+        const affectedStaffIds = new Set<string>();
+
+        for (const staff of visibleStaff) {
+            for (const day of daysArray) {
+                const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                if (dateStr > yesterdayIST) continue;
+                if (isDateAfterTermination(staff, dateStr)) continue;
+                if (!attendanceLookup.has(`${String(staff.id)}_${dateStr}`)) {
+                    totalCells++;
+                    affectedStaffIds.add(String(staff.id));
+                }
+            }
+        }
+        return { totalCells, staffCount: affectedStaffIds.size, yesterdayIST };
+    }, [visibleStaff, daysArray, year, month, attendanceLookup]);
+
+    const handleConfirmMarkAbsent = async () => {
+        if (isMarking) return;
+        setIsMarking(true);
+        setFeedback(null);
+
+        try {
+            const res = await markUnfilledAbsentForMonthAction(currentMonth);
+            if (res.success) {
+                const inserted = res.data || [];
+                if (inserted.length > 0) {
+                    setAttendanceRecords(prev => {
+                        const existingKeys = new Set(prev.map(a => `${String(a.staff_id)}_${a.date}`));
+                        const additions = inserted.filter((r: any) => !existingKeys.has(`${String(r.staff_id)}_${r.date}`));
+                        return [...prev, ...additions];
+                    });
+                    if (syncAttendance) {
+                        syncAttendance(inserted);
+                    }
+                }
+                const insertedCount = res.insertedCount ?? 0;
+                const affectedStaffCount = res.affectedStaffCount ?? 0;
+                setConfirmOpen(false);
+                setFeedback({
+                    type: 'success',
+                    text: insertedCount > 0
+                        ? `Marked ${insertedCount} unfilled date${insertedCount === 1 ? '' : 's'} across ${affectedStaffCount} employee${affectedStaffCount === 1 ? '' : 's'} as Absent.`
+                        : 'No unfilled past dates found to mark.'
+                });
+                if (refreshData) refreshData();
+                router.refresh();
+                setTimeout(() => setFeedback(null), 5000);
+            } else {
+                setConfirmOpen(false);
+                setFeedback({ type: 'error', text: res.error || 'Failed to mark unfilled dates as absent.' });
+            }
+        } catch (err: any) {
+            setConfirmOpen(false);
+            setFeedback({ type: 'error', text: err?.message || 'Unexpected error occurred.' });
+        } finally {
+            setIsMarking(false);
+        }
+    };
 
     const handlePrevMonth = () => {
         const prev = new Date(year, month - 1, 1);
@@ -29,7 +129,7 @@ export default function AttendanceCalendar({ staffList, attendance, currentMonth
 
     const getAttendanceRecord = (staffId: any, day: number) => {
         const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-        const record = (attendance || []).find((a: any) => String(a.staff_id) === String(staffId) && a.date === dateStr);
+        const record = attendanceLookup.get(`${String(staffId)}_${dateStr}`);
         if (record) return record;
 
         // If no attendance record, check if staff is currently Terminated
@@ -186,7 +286,7 @@ export default function AttendanceCalendar({ staffList, attendance, currentMonth
     return (
         <div className="flex flex-col gap-4 sm:gap-6 p-2 sm:p-6 md:p-8 text-white w-full mb-24 animate-in fade-in duration-500 overflow-hidden">
             {/* Header */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between w-full gap-3">
+            <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between w-full gap-3">
                 <div className="flex items-center gap-3">
                     <Link href="/staff" className="p-2 bg-white/5 rounded-lg hover:bg-white/10 transition-colors shrink-0">
                         <ArrowLeft size={18} />
@@ -194,16 +294,45 @@ export default function AttendanceCalendar({ staffList, attendance, currentMonth
                     <h1 className="text-xl sm:text-2xl font-bold">Attendance Calendar</h1>
                 </div>
 
-                <div className="flex items-center justify-between sm:justify-end gap-2 bg-white/5 p-1 rounded-xl">
-                    <button onClick={handlePrevMonth} className="p-2 hover:bg-white/10 rounded-lg transition-colors">
-                        <ChevronLeft size={18} />
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
+                    <button
+                        type="button"
+                        onClick={() => setConfirmOpen(true)}
+                        disabled={isMarking || unfilledSummary.totalCells === 0}
+                        className="flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed bg-red-500/15 hover:bg-red-500/25 text-red-300 border-red-500/30 hover:border-red-400/50"
+                        title={unfilledSummary.totalCells === 0 ? 'All eligible dates up to yesterday are already marked' : `Mark ${unfilledSummary.totalCells} unfilled date(s) as Absent`}
+                    >
+                        <UserX size={16} className="shrink-0" />
+                        <span>Mark Unfilled as Absent</span>
+                        {unfilledSummary.totalCells > 0 && (
+                            <span className="px-1.5 py-0.5 text-[11px] rounded-md bg-red-500/25 text-red-200 font-bold">
+                                {unfilledSummary.totalCells}
+                            </span>
+                        )}
                     </button>
-                    <span className="text-sm sm:text-xl font-bold min-w-[130px] sm:min-w-[160px] text-center">{monthName} {year}</span>
-                    <button onClick={handleNextMonth} className="p-2 hover:bg-white/10 rounded-lg transition-colors">
-                        <ChevronRight size={18} />
-                    </button>
+
+                    <div className="flex items-center justify-between sm:justify-end gap-2 bg-white/5 p-1 rounded-xl">
+                        <button onClick={handlePrevMonth} className="p-2 hover:bg-white/10 rounded-lg transition-colors">
+                            <ChevronLeft size={18} />
+                        </button>
+                        <span className="text-sm sm:text-xl font-bold min-w-[130px] sm:min-w-[160px] text-center">{monthName} {year}</span>
+                        <button onClick={handleNextMonth} className="p-2 hover:bg-white/10 rounded-lg transition-colors">
+                            <ChevronRight size={18} />
+                        </button>
+                    </div>
                 </div>
             </div>
+
+            {feedback && (
+                <div className={`flex items-center gap-2.5 px-4 py-3 rounded-xl text-xs sm:text-sm font-medium border animate-in fade-in duration-200 ${
+                    feedback.type === 'success'
+                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                        : 'bg-red-500/15 text-red-300 border-red-500/30'
+                }`}>
+                    {feedback.type === 'success' ? <CheckCircle2 size={17} className="shrink-0" /> : <XCircle size={17} className="shrink-0" />}
+                    <span>{feedback.text}</span>
+                </div>
+            )}
 
             {/* Calendar Grid */}
             <div className="glass rounded-2xl border border-white/5 overflow-hidden p-2 sm:p-6">
@@ -222,7 +351,7 @@ export default function AttendanceCalendar({ staffList, attendance, currentMonth
                             </tr>
                         </thead>
                         <tbody>
-                            {staffList.filter((staff: any) => !staff.status?.startsWith('Terminated') && !staff.status?.startsWith('On Leave')).map((staff: any) => (
+                            {visibleStaff.map((staff: any) => (
                                 <tr key={staff.id} className="hover:bg-white/5 transition-colors border-b border-white/5 last:border-0 group">
                                     <td className="p-2.5 sm:p-4 border-r border-white/10 sticky left-0 z-10 bg-[#0a0a0a] group-hover:bg-[#111] transition-colors shadow-[4px_0_10px_rgba(0,0,0,0.5)]">
                                         <div className="font-bold whitespace-nowrap text-gray-200 text-xs sm:text-sm">{staff.name}</div>
@@ -292,6 +421,49 @@ export default function AttendanceCalendar({ staffList, attendance, currentMonth
                     <span className="text-sm text-gray-400">Terminated</span>
                 </div>
             </div>
+
+            {/* Confirmation Modal */}
+            {confirmOpen && (
+                <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                    <div className="bg-[#0e0e0e] border border-white/10 p-5 sm:p-6 rounded-2xl w-full max-w-md shadow-2xl flex flex-col gap-4 animate-in zoom-in-95 duration-150">
+                        <div className="flex items-start gap-3">
+                            <div className="p-2.5 rounded-xl bg-red-500/15 text-red-400 border border-red-500/20 shrink-0">
+                                <AlertTriangle size={22} />
+                            </div>
+                            <div>
+                                <h2 className="text-lg font-bold text-white">Mark Unfilled Dates as Absent?</h2>
+                                <p className="text-xs sm:text-sm text-gray-400 mt-1">
+                                    This will mark <span className="text-white font-semibold">{unfilledSummary.totalCells}</span> unfilled empty date{unfilledSummary.totalCells === 1 ? '' : 's'} across <span className="text-white font-semibold">{unfilledSummary.staffCount}</span> visible employee{unfilledSummary.staffCount === 1 ? '' : 's'} in <span className="text-[var(--accent)] font-semibold">{monthName} {year}</span> as <span className="text-red-400 font-semibold">Absent</span>.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="bg-white/5 border border-white/10 rounded-xl p-3 text-xs text-gray-300 space-y-1">
+                            <div>• Only empty dates up to yesterday (<span className="font-mono text-gray-200">{unfilledSummary.yesterdayIST}</span>) are affected.</div>
+                            <div>• Existing Present, Half-Day, Overtime, or Absent entries will not be overwritten.</div>
+                        </div>
+
+                        <div className="flex gap-3 mt-1">
+                            <button
+                                type="button"
+                                onClick={() => setConfirmOpen(false)}
+                                disabled={isMarking}
+                                className="flex-1 py-2.5 px-4 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 text-sm font-medium transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleConfirmMarkAbsent}
+                                disabled={isMarking}
+                                className="flex-1 py-2.5 px-4 rounded-xl bg-red-500 hover:bg-red-600 text-white text-sm font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shadow-lg shadow-red-500/20"
+                            >
+                                {isMarking ? 'Marking...' : 'Confirm & Mark Absent'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
