@@ -25,3 +25,18 @@ export function isStaffVisibleInMonthCalendar(staff: any, monthAttendance: any[]
     if (!isInactive) return true;
     return hasWorkingAttendance(monthAttendance, staff.id);
 }
+
+export function formatPunchTime(ts?: string): string {
+    if (!ts) return '';
+    try {
+        return new Intl.DateTimeFormat('en-US', {
+            timeZone: 'Asia/Kolkata',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: true
+        }).format(new Date(ts));
+    } catch {
+        return '';
+    }
+}
+

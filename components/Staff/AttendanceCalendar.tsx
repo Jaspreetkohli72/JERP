@@ -4,8 +4,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ChevronLeft, ChevronRight, UserX, AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
 import { useFinance } from '@/context/FinanceContext';
-import { markUnfilledAbsentForMonthAction } from '@/app/actions/staff';
+import { markUnfilledAbsentForMonthAction, submitDailyAttendanceAction } from '@/app/actions/staff';
 import { isStaffVisibleInMonthCalendar, isDateAfterTermination } from '@/lib/attendanceUtils';
+import AttendanceModal, { AttendanceModalRecord } from '@/components/Staff/AttendanceModal';
 
 function getYesterdayIST(): string {
     const todayIst = new Intl.DateTimeFormat('en-CA', {
@@ -21,12 +22,14 @@ function getYesterdayIST(): string {
 export default function AttendanceCalendar({ staffList, attendance, currentMonth }: any) {
     const router = useRouter();
     // @ts-ignore
-    const { syncAttendance, refreshData } = useFinance() || {};
+    const { syncAttendance, refreshData, settings } = useFinance() || {};
+    const defaultWorkedFor = settings?.default_attendance_worked_for || 'Me';
 
     const [attendanceRecords, setAttendanceRecords] = useState<any[]>(attendance || []);
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [isMarking, setIsMarking] = useState(false);
     const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+    const [editTarget, setEditTarget] = useState<{ staff: any; date: string; existingRecord?: any } | null>(null);
 
     useEffect(() => {
         setAttendanceRecords(attendance || []);
@@ -112,6 +115,31 @@ export default function AttendanceCalendar({ staffList, attendance, currentMonth
             setFeedback({ type: 'error', text: err?.message || 'Unexpected error occurred.' });
         } finally {
             setIsMarking(false);
+        }
+    };
+
+    const handleEditModalSave = async (updatedRecord: AttendanceModalRecord) => {
+        const res = await submitDailyAttendanceAction(updatedRecord.date, [updatedRecord]);
+        if (res.success) {
+            const savedRecord = res.data?.[0] || updatedRecord;
+            setAttendanceRecords(prev => {
+                const key = `${String(savedRecord.staff_id)}_${savedRecord.date}`;
+                const idx = prev.findIndex(r => `${String(r.staff_id)}_${r.date}` === key);
+                if (idx >= 0) {
+                    const next = [...prev];
+                    next[idx] = { ...next[idx], ...savedRecord };
+                    return next;
+                }
+                return [...prev, savedRecord];
+            });
+            if (syncAttendance) {
+                syncAttendance([savedRecord], updatedRecord.date);
+            }
+            setEditTarget(null);
+            if (refreshData) refreshData();
+            router.refresh();
+        } else {
+            setFeedback({ type: 'error', text: res.error || 'Failed to save attendance.' });
         }
     };
 
@@ -351,7 +379,7 @@ export default function AttendanceCalendar({ staffList, attendance, currentMonth
                             </tr>
                         </thead>
                         <tbody>
-                            {visibleStaff.map((staff: any) => (
+                            {visibleStaff.map((staff: any, rowIdx: number) => (
                                 <tr key={staff.id} className="hover:bg-white/5 transition-colors border-b border-white/5 last:border-0 group">
                                     <td className="p-2.5 sm:p-4 border-r border-white/10 sticky left-0 z-10 bg-[#0a0a0a] group-hover:bg-[#111] transition-colors shadow-[4px_0_10px_rgba(0,0,0,0.5)]">
                                         <div className="font-bold whitespace-nowrap text-gray-200 text-xs sm:text-sm">{staff.name}</div>
@@ -361,25 +389,49 @@ export default function AttendanceCalendar({ staffList, attendance, currentMonth
                                         const record = getAttendanceRecord(staff.id, day);
                                         const cell = getCellDetails(record);
                                         const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                                        const isTerminatedCell = Boolean(record?.isTerminated);
+                                        const tooltipPosition = rowIdx === 0 ? 'top-full mt-2' : 'bottom-full mb-2';
                                         return (
                                             <td key={day} className="p-1 text-center min-w-[40px]">
-                                                {cell && (
-                                                    <Link
-                                                        href={`/staff/attendance?date=${dateStr}`}
-                                                        className={`w-8 h-8 mx-auto rounded-lg flex items-center justify-center font-bold transition-all hover:scale-110 cursor-pointer group/cell relative hover:z-30 ${cell.textClass} ${cell.bgColor}`}
-                                                    >
-                                                        {cell.text}
-                                                        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover/cell:block z-30 bg-[#0e0e0e] border border-white/10 text-xs px-3 py-2 rounded-lg whitespace-normal w-max max-w-[220px] break-words shadow-xl pointer-events-none text-left">
-                                                            <div className="font-semibold text-gray-300 mb-0.5">{dateStr}</div>
-                                                            <div className="text-gray-400">{cell.tooltip}</div>
-                                                            {cell.punchText && (
-                                                                <div className="text-emerald-400 mt-1 font-mono text-[11px] font-medium border-t border-white/10 pt-1">
-                                                                    {cell.punchText}
-                                                                </div>
-                                                            )}
-                                                            <div className="text-[10px] text-gray-500 mt-1 italic">Click to edit</div>
+                                                {cell ? (
+                                                    isTerminatedCell ? (
+                                                        <div
+                                                            className={`w-8 h-8 mx-auto rounded-lg flex items-center justify-center font-bold group/cell relative hover:z-30 ${cell.textClass} ${cell.bgColor}`}
+                                                        >
+                                                            {cell.text}
+                                                            <div className={`absolute ${tooltipPosition} left-1/2 -translate-x-1/2 hidden group-hover/cell:block z-30 bg-[#0e0e0e] border border-white/10 text-xs px-3 py-2 rounded-lg whitespace-normal w-max max-w-[220px] break-words shadow-xl pointer-events-none text-left`}>
+                                                                <div className="font-semibold text-gray-300 mb-0.5">{dateStr}</div>
+                                                                <div className="text-gray-400">{cell.tooltip}</div>
+                                                            </div>
                                                         </div>
-                                                    </Link>
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setEditTarget({ staff, date: dateStr, existingRecord: record })}
+                                                            className={`w-8 h-8 mx-auto rounded-lg flex items-center justify-center font-bold transition-all hover:scale-110 cursor-pointer group/cell relative hover:z-30 ${cell.textClass} ${cell.bgColor}`}
+                                                        >
+                                                            {cell.text}
+                                                            <div className={`absolute ${tooltipPosition} left-1/2 -translate-x-1/2 hidden group-hover/cell:block z-30 bg-[#0e0e0e] border border-white/10 text-xs px-3 py-2 rounded-lg whitespace-normal w-max max-w-[220px] break-words shadow-xl pointer-events-none text-left`}>
+                                                                <div className="font-semibold text-gray-300 mb-0.5">{dateStr}</div>
+                                                                <div className="text-gray-400">{cell.tooltip}</div>
+                                                                {cell.punchText && (
+                                                                    <div className="text-emerald-400 mt-1 font-mono text-[11px] font-medium border-t border-white/10 pt-1">
+                                                                        {cell.punchText}
+                                                                    </div>
+                                                                )}
+                                                                <div className="text-[10px] text-gray-500 mt-1 italic">Click to edit</div>
+                                                            </div>
+                                                        </button>
+                                                    )
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setEditTarget({ staff, date: dateStr })}
+                                                        className="w-8 h-8 mx-auto rounded-lg flex items-center justify-center text-transparent hover:text-gray-400 hover:bg-white/10 transition-colors cursor-pointer text-xs font-bold"
+                                                        title={`Mark attendance for ${staff.name} on ${dateStr}`}
+                                                    >
+                                                        +
+                                                    </button>
                                                 )}
                                             </td>
                                         );
@@ -463,6 +515,19 @@ export default function AttendanceCalendar({ staffList, attendance, currentMonth
                         </div>
                     </div>
                 </div>
+            )}
+
+            {/* Inline Edit / Mark Attendance Modal */}
+            {editTarget && (
+                <AttendanceModal
+                    staff={editTarget.staff}
+                    date={editTarget.date}
+                    existingRecord={editTarget.existingRecord}
+                    defaultWorkedFor={defaultWorkedFor}
+                    showDate
+                    onClose={() => setEditTarget(null)}
+                    onSave={handleEditModalSave}
+                />
             )}
         </div>
     );
