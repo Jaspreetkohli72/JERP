@@ -8,7 +8,7 @@ import {
     getActiveStaffKioskList,
     getTodayIST,
     formatTimeIST,
-    calculateAttendanceStatus,
+    calculateAttendanceDetailsFromHours,
     calculateCumulativeWorkedHours,
     getPunchesForDate,
     recordPunchEvent,
@@ -843,12 +843,12 @@ export async function punchStaffAction(staffId: string | number, action: 'IN' | 
                 totalHours = Math.max(0, (new Date(nowIso).getTime() - new Date(existingAtt.created_at).getTime()) / (1000 * 3600));
             }
 
-            const calculatedStatus = calculateAttendanceStatus(totalHours);
+            const { status: calculatedStatus, otMult } = calculateAttendanceDetailsFromHours(totalHours);
             const inPunches = workerPunches.filter((p) => p.punch_type === 'IN');
             const earliestInIso = inPunches.length > 0 ? inPunches[0].punched_at : (existingAtt?.punch_in || undefined);
 
-            await syncStaffAttendanceOnPunch(numStaffId, 'OUT', nowIso, calculatedStatus, earliestInIso);
-            message = `Clocked OUT (Total: ${totalHours.toFixed(1)} hrs: ${calculatedStatus})`;
+            await syncStaffAttendanceOnPunch(numStaffId, 'OUT', nowIso, calculatedStatus, earliestInIso, existingAtt, undefined, otMult === '2');
+            message = `Clocked OUT (Total: ${totalHours.toFixed(1)} hrs: ${calculatedStatus === 'Overtime' ? `Overtime (${otMult}x)` : calculatedStatus})`;
         }
 
         const isClockedInNow = action === 'IN';

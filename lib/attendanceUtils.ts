@@ -40,3 +40,33 @@ export function formatPunchTime(ts?: string): string {
     }
 }
 
+/**
+ * Rounds hours based on tenth position (> 0.5 rounds up, <= 0.5 rounds down):
+ * e.g. 2.6 -> 3, 2.5 -> 2
+ */
+export function roundHoursForAttendance(hours: number): number {
+    const floor = Math.floor(hours);
+    const decimal = Math.round((hours - floor) * 10) / 10;
+    return decimal > 0.5 ? floor + 1 : floor;
+}
+
+/**
+ * Maps total working hours to attendance status & overtime multiplier using 4h (+/- 1h) blocks:
+ * - < 3 hrs: Absent
+ * - 3 - 6 hrs: Half-Day (0.5x)
+ * - 7 - 10 hrs: Present (1x)
+ * - 11 - 14 hrs: Overtime (1.5x)
+ * - >= 15 hrs: Overtime (2x)
+ */
+export function calculateAttendanceDetailsFromHours(totalHours: number): {
+    status: 'Absent' | 'Half-Day' | 'Present' | 'Overtime';
+    otMult: '1.5' | '2';
+} {
+    const rounded = roundHoursForAttendance(totalHours);
+    if (rounded < 3) return { status: 'Absent', otMult: '1.5' };
+    if (rounded < 7) return { status: 'Half-Day', otMult: '1.5' };
+    if (rounded <= 10) return { status: 'Present', otMult: '1.5' };
+    if (rounded <= 14) return { status: 'Overtime', otMult: '1.5' };
+    return { status: 'Overtime', otMult: '2' };
+}
+

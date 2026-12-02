@@ -1,7 +1,7 @@
 "use client";
 import React, { useState, useEffect, useRef } from 'react';
 import { Clock, Zap } from 'lucide-react';
-import { formatPunchTime } from '@/lib/attendanceUtils';
+import { formatPunchTime, calculateAttendanceDetailsFromHours } from '@/lib/attendanceUtils';
 
 export interface AttendanceModalRecord {
     staff_id: string;
@@ -62,29 +62,24 @@ const parseTimeToIso = (timeStr: string, dateStr: string): string | null => {
     return `${dateStr}T${pad(hours)}:${pad(minutes)}:00+05:30`;
 };
 
-const roundHoursForAttendance = (hours: number): number => {
-    const floor = Math.floor(hours);
-    const decimal = Math.round((hours - floor) * 10) / 10;
-    return decimal > 0.5 ? floor + 1 : floor;
-};
-
-const calculateAttendanceFromTimes = (inTime: string, outTime: string, currentStatus?: string): string => {
-    if (!inTime) return currentStatus || 'Absent';
+const calculateAttendanceFromTimes = (
+    inTime: string,
+    outTime: string,
+    currentStatus?: string,
+    currentMult?: string
+): { status: string; otMult: string } => {
+    if (!inTime) return { status: 'Absent', otMult: '1.5' };
     if (!outTime) {
-        if (currentStatus === 'Overtime') return 'Overtime';
-        return 'Present';
+        if (currentStatus === 'Overtime') {
+            return { status: 'Overtime', otMult: currentMult === '2' ? '2' : '1.5' };
+        }
+        return { status: 'Present', otMult: '1.5' };
     }
     const [inH, inM] = inTime.split(':').map(Number);
     const [outH, outM] = outTime.split(':').map(Number);
     let diffMinutes = (outH * 60 + outM) - (inH * 60 + inM);
     if (diffMinutes < 0) diffMinutes += 24 * 60;
-    const hours = diffMinutes / 60;
-    const rounded = roundHoursForAttendance(hours);
-
-    if (rounded < 3) return 'Absent';
-    if (rounded < 7) return 'Half-Day';
-    if (rounded <= 10) return 'Present';
-    return 'Overtime';
+    return calculateAttendanceDetailsFromHours(diffMinutes / 60);
 };
 
 function buildInitialModalState(
@@ -145,6 +140,7 @@ export default function AttendanceModal({
     onClose,
     onSave
 }: AttendanceModalProps) {
+    const clockInRef = useRef<HTMLInputElement>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const [saving, setSaving] = useState(false);
     const [modalData, setModalData] = useState(() =>
@@ -156,15 +152,51 @@ export default function AttendanceModal({
     }, [staff?.id, date, existingRecord, initialStatus, defaultWorkedFor]);
 
     useEffect(() => {
+        const initial = buildInitialModalState(existingRecord, date, defaultWorkedFor, initialStatus);
+        const hasTimesSet = Boolean(initial.punch_in_time || initial.punch_out_time);
+
         const timer = setTimeout(() => {
-            if (textareaRef.current) {
+            if (!hasTimesSet) {
+                clockInRef.current?.focus();
+            } else if (textareaRef.current) {
                 textareaRef.current.focus();
                 const len = textareaRef.current.value.length;
                 textareaRef.current.setSelectionRange(len, len);
             }
         }, 30);
         return () => clearTimeout(timer);
+        // Run only when modal opens for a staff/date so typing doesn't steal focus
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [staff?.id, date]);
+
+    const applyTimesUpdate = (
+        prev: typeof modalData,
+        nextInTime: string,
+        nextOutTime: string,
+        extra: Partial<typeof modalData> = {}
+    ) => {
+        const activeStatus = prev.worked_for === 'Papa' ? prev.status_papa : prev.status;
+        const activeMult = prev.worked_for === 'Papa' ? prev.ot_mult_papa : prev.ot_mult;
+        const { status: calcStatus, otMult: calcMult } = calculateAttendanceFromTimes(
+            nextInTime,
+            nextOutTime,
+            activeStatus,
+            activeMult
+        );
+
+        return {
+            ...prev,
+            ...extra,
+            punch_in_time: nextInTime,
+            punch_out_time: nextOutTime,
+            punch_in_display: nextInTime ? formatPunchTime(`${date}T${nextInTime}:00+05:30`) : '',
+            punch_out_display: nextOutTime ? formatPunchTime(`${date}T${nextOutTime}:00+05:30`) : '',
+            status: prev.worked_for === 'Me' || prev.worked_for === 'Both' ? calcStatus : prev.status,
+            ot_mult: prev.worked_for === 'Me' || prev.worked_for === 'Both' ? calcMult : prev.ot_mult,
+            status_papa: prev.worked_for === 'Papa' || prev.worked_for === 'Both' ? calcStatus : prev.status_papa,
+            ot_mult_papa: prev.worked_for === 'Papa' || prev.worked_for === 'Both' ? calcMult : prev.ot_mult_papa,
+        };
+    };
 
     const handleConfirm = async () => {
         if (!staff || saving) return;
@@ -301,6 +333,12 @@ export default function AttendanceModal({
             <div
                 className="bg-[#0a0a0a] border border-white/10 p-4 sm:p-6 rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl flex flex-col gap-4"
                 onClick={e => e.stopPropagation()}
+                onKeyDown={e => {
+                    if (e.key === 'Escape') {
+                        e.preventDefault();
+                        onClose();
+                    }
+                }}
             >
                 <div className="flex items-start justify-between gap-2">
                     <div>
@@ -420,14 +458,7 @@ export default function AttendanceModal({
                                 {modalData.punch_in_time && (
                                     <button
                                         type="button"
-                                        onClick={() => setModalData(prev => ({
-                                            ...prev,
-                                            punch_in_time: '',
-                                            punch_in_display: '',
-                                            raw_punch_in: '',
-                                            status: prev.punch_out_time ? calculateAttendanceFromTimes('', prev.punch_out_time, 'Absent') : 'Absent',
-                                            status_papa: prev.worked_for === 'Papa' || prev.worked_for === 'Both' ? 'Absent' : prev.status_papa
-                                        }))}
+                                        onClick={() => setModalData(prev => applyTimesUpdate(prev, '', prev.punch_out_time, { raw_punch_in: '' }))}
                                         className="text-[11px] text-gray-400 hover:text-red-400 hover:underline cursor-pointer"
                                     >
                                         Clear
@@ -436,18 +467,12 @@ export default function AttendanceModal({
                             </div>
                             <div className="flex items-center gap-2 bg-black/50 border border-white/10 rounded-xl px-3 py-2 focus-within:border-emerald-500/50">
                                 <input
+                                    ref={clockInRef}
                                     type="time"
                                     value={modalData.punch_in_time}
                                     onChange={e => {
                                         const val = e.target.value;
-                                        const newStatus = calculateAttendanceFromTimes(val, modalData.punch_out_time, modalData.status);
-                                        setModalData(prev => ({
-                                            ...prev,
-                                            punch_in_time: val,
-                                            punch_in_display: val ? formatPunchTime(`${date}T${val}:00+05:30`) : '',
-                                            status: newStatus,
-                                            status_papa: prev.worked_for === 'Papa' || prev.worked_for === 'Both' ? newStatus : prev.status_papa
-                                        }));
+                                        setModalData(prev => applyTimesUpdate(prev, val, prev.punch_out_time));
                                     }}
                                     className="w-full bg-transparent text-white font-mono text-sm focus:outline-none [color-scheme:dark] cursor-pointer"
                                 />
@@ -469,17 +494,7 @@ export default function AttendanceModal({
                                 {modalData.punch_out_time && (
                                     <button
                                         type="button"
-                                        onClick={() => setModalData(prev => {
-                                            const newStatus = prev.punch_in_time ? 'Present' : 'Absent';
-                                            return {
-                                                ...prev,
-                                                punch_out_time: '',
-                                                punch_out_display: '',
-                                                raw_punch_out: '',
-                                                status: newStatus,
-                                                status_papa: prev.worked_for === 'Papa' || prev.worked_for === 'Both' ? newStatus : prev.status_papa
-                                            };
-                                        })}
+                                        onClick={() => setModalData(prev => applyTimesUpdate(prev, prev.punch_in_time, '', { raw_punch_out: '' }))}
                                         className="text-[11px] text-gray-400 hover:text-red-400 hover:underline cursor-pointer"
                                     >
                                         Clear
@@ -492,14 +507,7 @@ export default function AttendanceModal({
                                     value={modalData.punch_out_time}
                                     onChange={e => {
                                         const val = e.target.value;
-                                        const newStatus = calculateAttendanceFromTimes(modalData.punch_in_time, val, modalData.status);
-                                        setModalData(prev => ({
-                                            ...prev,
-                                            punch_out_time: val,
-                                            punch_out_display: val ? formatPunchTime(`${date}T${val}:00+05:30`) : '',
-                                            status: newStatus,
-                                            status_papa: prev.worked_for === 'Papa' || prev.worked_for === 'Both' ? newStatus : prev.status_papa
-                                        }));
+                                        setModalData(prev => applyTimesUpdate(prev, prev.punch_in_time, val));
                                     }}
                                     className="w-full bg-transparent text-white font-mono text-sm focus:outline-none [color-scheme:dark] cursor-pointer"
                                 />
@@ -521,7 +529,6 @@ export default function AttendanceModal({
                     </div>
                     <textarea
                         ref={textareaRef}
-                        autoFocus
                         placeholder="What work did they perform today?"
                         className="bg-white/5 border border-white/10 rounded-xl px-4 py-3 h-24 resize-none text-sm focus:outline-none focus:border-[var(--accent)] focus:bg-white/10 transition-colors text-white"
                         value={modalData.work_done}

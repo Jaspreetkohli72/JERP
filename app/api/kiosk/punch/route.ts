@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase';
 import {
     getTodayIST,
     formatTimeIST,
-    calculateAttendanceStatus,
+    calculateAttendanceDetailsFromHours,
     calculateCumulativeWorkedHours,
     getPunchesForDate,
     recordPunchEvent,
@@ -150,17 +150,18 @@ export async function POST(request: Request) {
                 totalHours = Math.max(0, (new Date(nowIso).getTime() - new Date(existingAtt.created_at).getTime()) / (1000 * 3600));
             }
 
-            const calculatedStatus = calculateAttendanceStatus(totalHours);
+            const { status: calculatedStatus, otMult } = calculateAttendanceDetailsFromHours(totalHours);
             const inPunches = workerPunches.filter((p) => p.punch_type === 'IN');
             const earliestInIso = inPunches.length > 0 ? inPunches[0].punched_at : (existingAtt?.punch_in || undefined);
 
             await Promise.all([
                 recordPunchEvent(newPunch),
-                syncStaffAttendanceOnPunch(numStaffId, 'OUT', nowIso, calculatedStatus, earliestInIso, existingAtt, bodyWorkedFor)
+                syncStaffAttendanceOnPunch(numStaffId, 'OUT', nowIso, calculatedStatus, earliestInIso, existingAtt, bodyWorkedFor, otMult === '2')
             ]);
 
             const hoursDisplay = totalHours.toFixed(1);
-            message = `Punched OUT successfully (Total: ${hoursDisplay} hrs, Status: ${calculatedStatus})`;
+            const statusLabel = calculatedStatus === 'Overtime' ? `Overtime (${otMult}x)` : calculatedStatus;
+            message = `Punched OUT successfully (Total: ${hoursDisplay} hrs, Status: ${statusLabel})`;
         }
 
         // 3. Instantly update live in-memory status (0ms delay) and trigger background sync

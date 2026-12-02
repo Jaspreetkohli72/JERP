@@ -294,7 +294,8 @@ Whenever a punch or time edit occurs, elapsed working hours are rounded to the n
 - **$< 3\text{ hours}$** *(raw $< 2.6\text{ hrs}$, e.g. $2.5\text{ hrs} \rightarrow 2$)*: `Absent`
 - **$3 – 6\text{ hours}$** *(raw $2.6 – 6.5\text{ hrs}$, e.g. $09{:}08\text{ AM} – 01{:}00\text{ PM} = 3.87\text{ hrs} \rightarrow 4$)*: `Half-Day`
 - **$7 – 10\text{ hours}$** *(raw $6.6 – 10.5\text{ hrs}$, standard $8\text{h} \pm 1\text{h}$ workday)*: `Present`
-- **$> 10\text{ hours}$** *(raw $\ge 10.6\text{ hrs}$)*: `Overtime`
+- **$11 – 14\text{ hours}$** *(raw $10.6 – 14.5\text{ hrs}$)*: `Overtime` ($1.5\text{ Days}$)
+- **$\ge 15\text{ hours}$** *(raw $\ge 14.6\text{ hrs}$, e.g. $09{:}00\text{ AM} – 12{:}00\text{ AM} = 15\text{ hrs}$)*: `Overtime` ($2\text{ Days}$, tagged `[2x OT]`)
 
 #### Two-Way Synchronization
 - Clocking **IN** saves `punch_in` timestamp and resets `punch_out = null`.

@@ -1,6 +1,9 @@
 import { supabase } from '@/lib/supabase';
 import fs from 'fs';
 import path from 'path';
+import { roundHoursForAttendance, calculateAttendanceDetailsFromHours } from '@/lib/attendanceUtils';
+
+export { roundHoursForAttendance, calculateAttendanceDetailsFromHours };
 
 export interface KioskStaffItem {
     id: string;
@@ -48,29 +51,16 @@ export function formatTimeIST(dateInput: Date | string): string {
 }
 
 /**
- * Rounds hours based on tenth position (> 0.5 rounds up, <= 0.5 rounds down):
- * e.g. 2.6 -> 3, 2.5 -> 2
- */
-export function roundHoursForAttendance(hours: number): number {
-    const floor = Math.floor(hours);
-    const decimal = Math.round((hours - floor) * 10) / 10;
-    return decimal > 0.5 ? floor + 1 : floor;
-}
-
-/**
  * Maps cumulative working hours to attendance status:
  * Rule: Hours rounded based on tenths (2.6 -> 3, 2.5 -> 2), then compared to 4hr (+/- 1 hr) rule:
  * - < 3 hrs: 'Absent' (0, 1, 2)
  * - 3 to 6 hrs: 'Half-Day' (covers 4h +/- 1h)
  * - 7 to 10 hrs: 'Present' (covers 8h +/- 1h standard full day)
- * - > 10 hrs: 'Overtime' (11+ hrs)
+ * - 11 to 14 hrs: 'Overtime' (1.5x)
+ * - >= 15 hrs: 'Overtime' (2x)
  */
 export function calculateAttendanceStatus(totalHours: number): 'Absent' | 'Half-Day' | 'Present' | 'Overtime' {
-    const rounded = roundHoursForAttendance(totalHours);
-    if (rounded < 3) return 'Absent';
-    if (rounded < 7) return 'Half-Day';
-    if (rounded <= 10) return 'Present';
-    return 'Overtime';
+    return calculateAttendanceDetailsFromHours(totalHours).status;
 }
 
 /**
@@ -537,7 +527,8 @@ export async function syncStaffAttendanceOnPunch(
     calculatedStatus?: string,
     explicitPunchIn?: string,
     existingAttendanceRecord?: any,
-    overrideWorkedFor?: string
+    overrideWorkedFor?: string,
+    isDoubleOt?: boolean
 ): Promise<void> {
     const today = getTodayIST();
 
@@ -593,14 +584,20 @@ export async function syncStaffAttendanceOnPunch(
     const existingWorkDone = existingRecord?.work_done || '';
     const cleanWorkDone = existingWorkDone
         .replace(/🕒?\s*In:\s*\d{1,2}:\d{2}\s*(?:AM|PM)?(?:\s*\|\s*Out:\s*\d{1,2}:\d{2}\s*(?:AM|PM)?)?/gi, '')
+        .replace(/\[2x\s*OT\]\s*/gi, '')
+        .replace(/\[1\.5x\s*OT\]\s*/gi, '')
         .trim();
+
+    const effectiveWorkDone = (action === 'OUT' && calculatedStatus === 'Overtime' && isDoubleOt)
+        ? (cleanWorkDone ? `[2x OT] ${cleanWorkDone}` : '[2x OT]')
+        : (cleanWorkDone || null);
 
     const payloadWithColumns: any = {
         staff_id: staffId,
         date: today,
         worked_for: effectiveWorkedFor,
         status_papa: existingRecord?.status_papa || null,
-        work_done: cleanWorkDone || null,
+        work_done: effectiveWorkDone,
     };
 
     let basePunchStatus = 'Present';

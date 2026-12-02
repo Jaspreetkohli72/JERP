@@ -353,7 +353,8 @@ The following are stored in browser localStorage — they are **configuration**,
     - $< 3\text{ hrs}$ (raw $< 2.6\text{ hrs}$): `Absent`
     - $3 - 6\text{ hrs}$ (raw $2.6 - 6.5\text{ hrs}$): `Half-Day` (e.g. 09:08 AM – 01:00 PM = 3.87 hrs $\rightarrow 4$ hrs $\rightarrow$ `Half-Day`)
     - $7 - 10\text{ hrs}$ (raw $6.6 - 10.5\text{ hrs}$): `Present`
-    - $> 10\text{ hrs}$ (raw $\ge 10.6\text{ hrs}$): `Overtime`
+    - $11 - 14\text{ hrs}$ (raw $10.6 - 14.5\text{ hrs}$): `Overtime` (`1.5 Days`)
+    - $\ge 15\text{ hrs}$ (raw $\ge 14.6\text{ hrs}$): `Overtime` (`2 Days`, tagged `[2x OT]`)
     - Still clocked in: `Present`
 - **Attendance Recipient Routing (`worked_for`)**:
   - Supports `"Me"`, `"Papa"`, or `"Both"`.
