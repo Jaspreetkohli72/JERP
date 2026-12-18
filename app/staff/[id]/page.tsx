@@ -690,155 +690,163 @@ export default function StaffDetailsPage() {
     const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
     return (
-        <div className="flex flex-col gap-6 p-4 md:p-8 text-white max-w-[1000px] mx-auto mb-20">
+        <div className="flex flex-col gap-5 sm:gap-6 p-2 sm:p-6 md:p-8 text-white max-w-[1000px] w-full mx-auto mb-24 min-w-0">
             {/* Header */}
-            <div className="flex items-center gap-4">
-                <Link href="/staff" className="p-2 bg-white/5 rounded-lg hover:bg-white/10 transition-colors">
-                    <ArrowLeft size={20} />
-                </Link>
-                <div className="flex-1">
-                    <h1 className="text-2xl font-bold flex items-center gap-3">
-                        {staff.name}
-                        {staff.status?.startsWith('Terminated') && (
-                            <span className="text-xs bg-red-500/20 text-red-400 px-2.5 py-1 rounded font-bold uppercase tracking-wider">
-                                Terminated
-                            </span>
-                        )}
-                        {staff.status?.startsWith('On Leave') && (
-                            <span className="text-xs bg-yellow-500/20 text-yellow-400 border border-yellow-500/30 px-2.5 py-1 rounded font-bold uppercase tracking-wider">
-                                On Leave
-                            </span>
-                        )}
-                    </h1>
-                    <p className="text-gray-400 text-sm">
-                        {staff.role} • ₹{staff.salary}/day
-                        {staff.status?.startsWith('Terminated') && (
-                            <span className="text-red-400 ml-2 font-medium">
-                                (Terminated on {new Date(staff.status.split(':')[1]).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })})
-                            </span>
-                        )}
-                        {staff.status?.startsWith('On Leave') && (
-                            <span className="text-yellow-400 ml-2 font-medium">
-                                (Currently On Leave)
-                            </span>
-                        )}
-                    </p>
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                        {punchStatus.clockedIn ? (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                                <span className="relative flex h-2 w-2">
-                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+            <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                <div className="flex items-start gap-3 min-w-0 flex-1">
+                    <Link href="/staff" className="p-2 bg-white/5 rounded-lg hover:bg-white/10 transition-colors shrink-0 mt-0.5">
+                        <ArrowLeft size={20} />
+                    </Link>
+                    <div className="flex-1 min-w-0">
+                        <h1 className="text-xl sm:text-2xl font-bold flex flex-wrap items-center gap-2">
+                            <span className="truncate">{staff.name}</span>
+                            {staff.status?.startsWith('Terminated') && (
+                                <span className="text-xs bg-red-500/20 text-red-400 px-2.5 py-1 rounded font-bold uppercase tracking-wider shrink-0">
+                                    Terminated
                                 </span>
-                                Clocked IN {punchStatus.since ? `since ${punchStatus.since}` : ''}
-                            </span>
-                        ) : (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono font-medium bg-white/5 text-gray-400 border border-white/10">
-                                <span className="h-1.5 w-1.5 rounded-full bg-gray-500"></span>
-                                Clocked OUT
-                            </span>
-                        )}
+                            )}
+                            {staff.status?.startsWith('On Leave') && (
+                                <span className="text-xs bg-yellow-500/20 text-yellow-400 border border-yellow-500/30 px-2.5 py-1 rounded font-bold uppercase tracking-wider shrink-0">
+                                    On Leave
+                                </span>
+                            )}
+                        </h1>
+                        <p className="text-gray-400 text-xs sm:text-sm mt-0.5 break-words">
+                            {staff.role} • ₹{staff.salary}/day
+                            {staff.status?.startsWith('Terminated') && (
+                                <span className="text-red-400 ml-2 font-medium">
+                                    (Terminated on {new Date(staff.status.split(':')[1]).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })})
+                                </span>
+                            )}
+                            {staff.status?.startsWith('On Leave') && (
+                                <span className="text-yellow-400 ml-2 font-medium">
+                                    (Currently On Leave)
+                                </span>
+                            )}
+                        </p>
+                        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                            {punchStatus.clockedIn ? (
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 whitespace-nowrap">
+                                    <span className="relative flex h-2 w-2">
+                                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                                        <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                                    </span>
+                                    Clocked IN {punchStatus.since ? `since ${punchStatus.since}` : ''}
+                                </span>
+                            ) : (
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono font-medium bg-white/5 text-gray-400 border border-white/10 whitespace-nowrap">
+                                    <span className="h-1.5 w-1.5 rounded-full bg-gray-500"></span>
+                                    Clocked OUT
+                                </span>
+                            )}
 
-                        {/* Clock In / Out Buttons */}
-                        <div className="flex items-center gap-1.5">
-                            <button
-                                type="button"
-                                onClick={() => handlePunch('IN')}
-                                disabled={isPunching || punchStatus.clockedIn || staff.status?.startsWith('Terminated') || staff.status?.startsWith('On Leave')}
-                                className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${punchStatus.clockedIn || staff.status?.startsWith('Terminated') || staff.status?.startsWith('On Leave')
-                                    ? 'opacity-30 cursor-not-allowed bg-white/5 text-gray-500 border border-white/5'
-                                    : 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 cursor-pointer active:scale-95'
-                                    }`}
-                                title={punchStatus.clockedIn ? 'Staff is already clocked in' : 'Record Clock In'}
-                            >
-                                <LogIn size={13} />
-                                {isPunching && punchingAction === 'IN' ? 'Clocking In...' : 'Clock In'}
-                            </button>
+                            {/* Clock In / Out Buttons */}
+                            <div className="flex items-center gap-1.5">
+                                <button
+                                    type="button"
+                                    onClick={() => handlePunch('IN')}
+                                    disabled={isPunching || punchStatus.clockedIn || staff.status?.startsWith('Terminated') || staff.status?.startsWith('On Leave')}
+                                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap ${punchStatus.clockedIn || staff.status?.startsWith('Terminated') || staff.status?.startsWith('On Leave')
+                                        ? 'opacity-30 cursor-not-allowed bg-white/5 text-gray-500 border border-white/5'
+                                        : 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 cursor-pointer active:scale-95'
+                                        }`}
+                                    title={punchStatus.clockedIn ? 'Staff is already clocked in' : 'Record Clock In'}
+                                >
+                                    <LogIn size={13} className="shrink-0" />
+                                    <span>{isPunching && punchingAction === 'IN' ? 'Clocking In...' : 'Clock In'}</span>
+                                </button>
 
-                            <button
-                                type="button"
-                                onClick={() => handlePunch('OUT')}
-                                disabled={isPunching || !punchStatus.clockedIn || staff.status?.startsWith('Terminated') || staff.status?.startsWith('On Leave')}
-                                className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${!punchStatus.clockedIn || staff.status?.startsWith('Terminated') || staff.status?.startsWith('On Leave')
-                                    ? 'opacity-30 cursor-not-allowed bg-white/5 text-gray-500 border border-white/5'
-                                    : 'bg-red-500/15 hover:bg-red-500/25 text-red-400 border border-red-500/30 cursor-pointer active:scale-95'
-                                    }`}
-                                title={!punchStatus.clockedIn ? 'Staff is not clocked in' : 'Record Clock Out'}
-                            >
-                                <LogOut size={13} />
-                                {isPunching && punchingAction === 'OUT' ? 'Clocking Out...' : 'Clock Out'}
-                            </button>
+                                <button
+                                    type="button"
+                                    onClick={() => handlePunch('OUT')}
+                                    disabled={isPunching || !punchStatus.clockedIn || staff.status?.startsWith('Terminated') || staff.status?.startsWith('On Leave')}
+                                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap ${!punchStatus.clockedIn || staff.status?.startsWith('Terminated') || staff.status?.startsWith('On Leave')
+                                        ? 'opacity-30 cursor-not-allowed bg-white/5 text-gray-500 border border-white/5'
+                                        : 'bg-red-500/15 hover:bg-red-500/25 text-red-400 border border-red-500/30 cursor-pointer active:scale-95'
+                                        }`}
+                                    title={!punchStatus.clockedIn ? 'Staff is not clocked in' : 'Record Clock Out'}
+                                >
+                                    <LogOut size={13} className="shrink-0" />
+                                    <span>{isPunching && punchingAction === 'OUT' ? 'Clocking Out...' : 'Clock Out'}</span>
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
-                <button
-                    onClick={handleToggleLeave}
-                    className={
-                        staff.status?.startsWith('On Leave')
-                            ? "bg-yellow-500/20 hover:bg-yellow-500/30 text-yellow-300 px-4 py-2 rounded-lg text-sm font-bold transition-colors border border-yellow-500/30"
-                            : "bg-yellow-500/10 hover:bg-yellow-500/20 text-yellow-400 px-4 py-2 rounded-lg text-sm font-bold transition-colors"
-                    }
-                >
-                    {staff.status?.startsWith('On Leave') ? 'End Leave' : 'On Leave'}
-                </button>
-                {staff.status?.startsWith('Terminated') ? (
+
+                {/* Staff Actions */}
+                <div className="flex flex-wrap items-center gap-2 pl-11 md:pl-0 shrink-0">
                     <button
-                        onClick={handleReinstate}
-                        className="bg-green-500/10 hover:bg-green-500/20 text-green-400 px-4 py-2 rounded-lg text-sm font-bold transition-colors"
+                        onClick={handleToggleLeave}
+                        className={`whitespace-nowrap px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors ${
+                            staff.status?.startsWith('On Leave')
+                                ? "bg-yellow-500/20 hover:bg-yellow-500/30 text-yellow-300 border border-yellow-500/30"
+                                : "bg-yellow-500/10 hover:bg-yellow-500/20 text-yellow-400"
+                        }`}
                     >
-                        Reinstate
+                        {staff.status?.startsWith('On Leave') ? 'End Leave' : 'On Leave'}
                     </button>
-                ) : (
-                    <button
-                        onClick={() => setIsTerminateModalOpen(true)}
-                        className="bg-red-500/10 hover:bg-red-500/20 text-red-400 px-4 py-2 rounded-lg text-sm font-bold transition-colors"
-                    >
-                        Terminate
-                    </button>
-                )}
-                <button
-                    onClick={() => {
-                        setEditForm({
-                            name: staff.name,
-                            role: staff.role,
-                            phone: staff.phone || '',
-                            salary: String(staff.salary)
-                        });
-                        setIsEditModalOpen(true);
-                    }}
-                    className="p-2 text-[var(--accent)] hover:bg-[var(--accent)]/10 rounded-lg transition-colors"
-                    title="Edit Staff"
-                >
-                    <Pencil size={20} />
-                </button>
-                <button
-                    onClick={async () => {
-                        const res = await deleteStaffAction(id as string);
-                        if (res.success) {
-                            if (deleteStaff) deleteStaff(id); // Update context locally
-                            router.push('/staff');
-                            router.refresh();
-                        } else {
-                            alert(`Failed to delete staff: ${res.error}`);
-                        }
-                    }}
-                    className="p-2 text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"
-                    title="Delete Staff"
-                >
-                    <Trash2 size={20} />
-                </button>
+                    {staff.status?.startsWith('Terminated') ? (
+                        <button
+                            onClick={handleReinstate}
+                            className="bg-green-500/10 hover:bg-green-500/20 text-green-400 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors whitespace-nowrap"
+                        >
+                            Reinstate
+                        </button>
+                    ) : (
+                        <button
+                            onClick={() => setIsTerminateModalOpen(true)}
+                            className="bg-red-500/10 hover:bg-red-500/20 text-red-400 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors whitespace-nowrap"
+                        >
+                            Terminate
+                        </button>
+                    )}
+                    <div className="flex items-center gap-1 ml-auto md:ml-0">
+                        <button
+                            onClick={() => {
+                                setEditForm({
+                                    name: staff.name,
+                                    role: staff.role,
+                                    phone: staff.phone || '',
+                                    salary: String(staff.salary)
+                                });
+                                setIsEditModalOpen(true);
+                            }}
+                            className="p-2 text-[var(--accent)] hover:bg-[var(--accent)]/10 rounded-lg transition-colors"
+                            title="Edit Staff"
+                        >
+                            <Pencil size={18} />
+                        </button>
+                        <button
+                            onClick={async () => {
+                                const res = await deleteStaffAction(id as string);
+                                if (res.success) {
+                                    if (deleteStaff) deleteStaff(id); // Update context locally
+                                    router.push('/staff');
+                                    router.refresh();
+                                } else {
+                                    alert(`Failed to delete staff: ${res.error}`);
+                                }
+                            }}
+                            className="p-2 text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"
+                            title="Delete Staff"
+                        >
+                            <Trash2 size={18} />
+                        </button>
+                    </div>
+                </div>
             </div>
 
             {/* Filter */}
-            <div className="flex gap-2 items-center bg-white/5 p-2 rounded-xl w-fit">
+            <div className="flex gap-2 items-center justify-between bg-white/5 p-1.5 sm:p-2 rounded-xl w-full sm:w-fit">
                 <button onClick={() => setMonth(m => m === 0 ? 11 : m - 1)} className="p-2 hover:bg-white/10 rounded-lg">&lt;</button>
-                <span className="font-bold min-w-[120px] text-center">{monthNames[month]} {year}</span>
+                <span className="font-bold text-sm sm:text-base min-w-[120px] text-center">{monthNames[month]} {year}</span>
                 <button onClick={() => setMonth(m => m === 11 ? 0 : m + 1)} className="p-2 hover:bg-white/10 rounded-lg">&gt;</button>
             </div>
 
             {/* Stats Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="glass p-5 rounded-xl border border-white/5 bg-blue-500/5">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4 min-w-0">
+                <div className="glass p-4 sm:p-5 rounded-xl border border-white/5 bg-blue-500/5 min-w-0">
                     <div className="flex items-center gap-3 mb-2 text-blue-400">
                         <CalendarIcon size={20} />
                         <h3 className="font-bold text-sm uppercase tracking-wider">Attendance ({monthNames[month]})</h3>
@@ -850,7 +858,7 @@ export default function StaffDetailsPage() {
                     </div>
                 </div>
 
-                <div className="glass p-5 rounded-xl border border-white/5 bg-green-500/5">
+                <div className="glass p-4 sm:p-5 rounded-xl border border-white/5 bg-green-500/5 min-w-0">
                     <div className="flex items-center gap-3 mb-2 text-green-400">
                         <Wallet size={20} />
                         <h3 className="font-bold text-sm uppercase tracking-wider">Earned Salary</h3>
@@ -859,7 +867,7 @@ export default function StaffDetailsPage() {
                     <p className="text-xs text-gray-500 mt-1">Based on daily rate</p>
                 </div>
 
-                <div className="glass p-5 rounded-xl border border-white/5 bg-red-500/5 flex flex-col justify-between">
+                <div className="glass p-4 sm:p-5 rounded-xl border border-white/5 bg-red-500/5 flex flex-col justify-between min-w-0">
                     <div>
                         <div className="flex items-center gap-3 mb-2 text-red-400">
                             <Wallet size={20} />
@@ -897,16 +905,16 @@ export default function StaffDetailsPage() {
             </div>
 
             {/* Ledger View */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 min-w-0">
                 {/* Attendance List */}
-                <div className="glass p-6 rounded-xl border border-white/5">
+                <div className="glass p-4 sm:p-6 rounded-xl border border-white/5 min-w-0">
                     <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
                         <CalendarIcon size={18} className="text-blue-400" /> Attendance Log
                     </h3>
-                    <div className="flex flex-col gap-2 max-h-[300px] overflow-y-auto pr-2">
+                    <div className="flex flex-col gap-2 max-h-[340px] overflow-y-auto overflow-x-hidden pr-1">
                         {data.attendance.length > 0 ? (
                             [...data.attendance].sort((a: any, b: any) => (a.date || '').localeCompare(b.date || '')).map((rec: any) => (
-                                <div key={rec.id} className="flex justify-between items-center p-3 bg-white/5 rounded-lg text-sm group">
+                                <div key={rec.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 bg-white/5 rounded-lg text-sm group min-w-0">
                                     {(() => {
                                         const cleanWork = (rec.work_done || '').replace(/\[2x\s*OT\]\s*/gi, '').replace(/\[1\.5x\s*OT\]\s*/gi, '').trim();
                                         const isPunchString = /^🕒\s*In:/i.test(cleanWork);
@@ -916,7 +924,7 @@ export default function StaffDetailsPage() {
 
                                         return (
                                             <>
-                                                <div className="flex flex-col flex-1 min-w-0 mr-4">
+                                                <div className="flex flex-col flex-1 min-w-0">
                                                     <span className="font-semibold">{new Date(rec.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' }).replace(/ /g, '-')}</span>
                                                     <span className="text-xs text-gray-400 mt-0.5">
                                                         Worked for: <strong className="text-white">{rec.worked_for || 'Me'}</strong>
@@ -937,7 +945,7 @@ export default function StaffDetailsPage() {
                                                         const outT = formatTime(rec.punch_out) || (rec.work_done?.match(/Out:\s*(\d{1,2}:\d{2}\s*(?:AM|PM))/i)?.[1]);
                                                         if (!inT && !outT) return null;
                                                         return (
-                                                            <span className="text-[11px] font-mono text-emerald-400 mt-0.5 font-medium">
+                                                            <span className="text-[11px] font-mono text-emerald-400 mt-0.5 font-medium break-words">
                                                                 🕒 In: {inT || '--'} | Out: {outT || 'Working'}
                                                             </span>
                                                         );
@@ -948,13 +956,13 @@ export default function StaffDetailsPage() {
                                                         </span>
                                                     )}
                                                 </div>
-                                                <div className="flex items-center gap-3 flex-shrink-0">
-                                                    <div className="flex flex-col gap-1 items-end">
+                                                <div className="flex items-center justify-between sm:justify-end gap-2 pt-2 sm:pt-0 border-t border-white/5 sm:border-t-0 flex-shrink-0">
+                                                    <div className="flex flex-col gap-1 items-start sm:items-end">
                                                         {/* Me's Status */}
                                                         {(rec.worked_for === 'Me' || rec.worked_for === 'Both' || !rec.worked_for) && (
                                                             <div className="flex items-center gap-1.5">
                                                                 {rec.worked_for === 'Both' && <span className="text-[10px] text-gray-500 uppercase font-medium">Me:</span>}
-                                                                <span className={`px-2 py-0.5 rounded text-xs font-bold ${rec.status === 'Present' ? 'bg-green-500/20 text-green-400' :
+                                                                <span className={`px-2 py-0.5 rounded text-xs font-bold whitespace-nowrap ${rec.status === 'Present' ? 'bg-green-500/20 text-green-400' :
                                                                     rec.status === 'Absent' ? 'bg-red-500/20 text-red-400' :
                                                                         (rec.status === 'Overtime' || rec.status?.startsWith('Overtime')) ? 'bg-purple-500/20 text-purple-400' :
                                                                             'bg-yellow-500/20 text-yellow-400'
@@ -965,7 +973,7 @@ export default function StaffDetailsPage() {
                                                         {(rec.worked_for === 'Papa' || rec.worked_for === 'Both') && (
                                                             <div className="flex items-center gap-1.5">
                                                                 {rec.worked_for === 'Both' && <span className="text-[10px] text-gray-500 uppercase font-medium">Papa:</span>}
-                                                                <span className={`px-2 py-0.5 rounded text-xs font-bold ${rec.status_papa === 'Present' ? 'bg-blue-500/20 text-blue-400' :
+                                                                <span className={`px-2 py-0.5 rounded text-xs font-bold whitespace-nowrap ${rec.status_papa === 'Present' ? 'bg-blue-500/20 text-blue-400' :
                                                                     rec.status_papa === 'Absent' ? 'bg-red-500/20 text-red-400' :
                                                                         (rec.status_papa === 'Overtime' || rec.status_papa?.startsWith('Overtime')) ? 'bg-purple-500/20 text-purple-400' :
                                                                             'bg-yellow-500/20 text-yellow-400'
@@ -973,7 +981,7 @@ export default function StaffDetailsPage() {
                                                             </div>
                                                         )}
                                                     </div>
-                                                    <div className="flex items-center gap-1 ml-1">
+                                                    <div className="flex items-center gap-1 ml-1 shrink-0">
                                                         <button
                                                             onClick={() => handleOpenEditAttendance(rec)}
                                                             className="p-1.5 text-blue-400 hover:text-blue-300 hover:bg-blue-500/20 rounded transition-colors flex items-center justify-center cursor-pointer"
@@ -1012,30 +1020,31 @@ export default function StaffDetailsPage() {
                 </div>
 
                 {/* Advances/Payments List */}
-                <div className="glass p-6 rounded-xl border border-white/5">
-                    <div className="flex justify-between items-center mb-4">
-                        <h3 className="text-lg font-bold flex items-center gap-2">
-                            <Wallet size={18} className="text-red-400" /> Payments/Advances
+                <div className="glass p-4 sm:p-6 rounded-xl border border-white/5 min-w-0">
+                    <div className="flex justify-between items-center gap-2 mb-4">
+                        <h3 className="text-base sm:text-lg font-bold flex items-center gap-2 truncate">
+                            <Wallet size={18} className="text-red-400 shrink-0" />
+                            <span className="truncate">Payments/Advances</span>
                         </h3>
                         <button onClick={() => {
                             setEditingAdvanceId(null);
                             setAdvanceForm({ amount: '', date: new Date().toISOString().split('T')[0], notes: '', walletId: '' });
                             setIsAdvanceModalOpen(true);
-                        }} className="text-xs bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-lg transition-colors">
+                        }} className="text-xs bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap shrink-0">
                             + Add Payment
                         </button>
                     </div>
 
-                    <div className="flex flex-col gap-2 max-h-[300px] overflow-y-auto pr-2">
+                    <div className="flex flex-col gap-2 max-h-[340px] overflow-y-auto overflow-x-hidden pr-1">
                         {data.advances.length > 0 ? (
                             data.advances.map((rec: any) => (
-                                <div key={rec.id} className="flex justify-between items-center p-3 bg-white/5 rounded-lg text-sm group">
-                                    <div>
+                                <div key={rec.id} className="flex justify-between items-center gap-2 p-3 bg-white/5 rounded-lg text-sm group min-w-0">
+                                    <div className="shrink-0">
                                         <div className="font-bold text-red-400">₹{rec.amount}</div>
                                         <div className="text-xs text-gray-500">{new Date(rec.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' }).replace(/ /g, '-')}</div>
                                     </div>
-                                    <div className="flex items-center gap-3">
-                                        <div className="text-xs text-gray-400 max-w-[130px] truncate" title={rec.notes || ''}>{rec.notes || '-'}</div>
+                                    <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                                        <div className="text-xs text-gray-400 max-w-[95px] sm:max-w-[130px] truncate" title={rec.notes || ''}>{rec.notes || '-'}</div>
                                         <div className="flex items-center gap-1.5 shrink-0">
                                             <button
                                                 type="button"
@@ -1080,8 +1089,8 @@ export default function StaffDetailsPage() {
 
             {/* Modal */}
             {isAdvanceModalOpen && (
-                <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                    <div className="bg-[#0a0a0a] border border-white/10 p-6 rounded-2xl w-full max-w-md shadow-2xl">
+                <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4">
+                    <div className="bg-[#0a0a0a] border border-white/10 p-4 sm:p-6 rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl">
                         <h2 className="text-xl font-bold mb-4">{editingAdvanceId ? 'Edit Payment / Advance' : 'Record Payment / Advance'}</h2>
                         <form onSubmit={handleAddAdvance} className="flex flex-col gap-4">
                             <input autoFocus type="number" placeholder="Amount (₹)" className="input-field bg-white/5 border border-white/10 rounded-lg px-4 py-3" value={advanceForm.amount} onChange={e => setAdvanceForm({ ...advanceForm, amount: e.target.value })} required />
@@ -1120,8 +1129,8 @@ export default function StaffDetailsPage() {
                 </div>
             )}
             {isEditModalOpen && (
-                <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                    <div className="bg-[#0a0a0a] border border-white/10 p-6 rounded-2xl w-full max-w-md shadow-2xl">
+                <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4">
+                    <div className="bg-[#0a0a0a] border border-white/10 p-4 sm:p-6 rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl">
                         <h2 className="text-xl font-bold mb-4">Edit Staff Details</h2>
                         <form onSubmit={handleUpdateStaff} className="flex flex-col gap-4">
                             <input required type="text" placeholder="Full Name" className="input-field bg-white/5 border border-white/10 rounded-lg px-4 py-3" value={editForm.name} onChange={e => setEditForm({ ...editForm, name: e.target.value })} />
@@ -1152,8 +1161,8 @@ export default function StaffDetailsPage() {
                 </div>
             )}
             {isTerminateModalOpen && (
-                <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                    <div className="bg-[#0a0a0a] border border-white/10 p-6 rounded-2xl w-full max-w-md shadow-2xl">
+                <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4">
+                    <div className="bg-[#0a0a0a] border border-white/10 p-4 sm:p-6 rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl">
                         <h2 className="text-xl font-bold mb-2">Terminate Employee</h2>
                         <p className="text-gray-400 text-sm mb-4">Please select the termination date for <strong>{staff.name}</strong>.</p>
                         <form onSubmit={handleTerminate} className="flex flex-col gap-4">
@@ -1180,8 +1189,8 @@ export default function StaffDetailsPage() {
             )}
 
             {isSettleModalOpen && (
-                <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                    <div className="bg-[#0a0a0a] border border-white/10 p-6 rounded-2xl w-full max-w-md shadow-2xl">
+                <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4">
+                    <div className="bg-[#0a0a0a] border border-white/10 p-4 sm:p-6 rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl">
                         <h2 className="text-xl font-bold mb-2 text-white">Settle Staff Account</h2>
                         <p className="text-gray-400 text-sm mb-4">
                             Record settlement payment to <strong>{staff.name}</strong>. Default balance up to selected date is <strong>₹{calculateBalanceUpTo(settleForm.settleTillDate).toLocaleString()}</strong>.
